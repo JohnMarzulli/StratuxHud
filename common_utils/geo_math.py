@@ -8,6 +8,8 @@ EARTH_RADIUS_NAUTICAL_MILES = 3440
 EARTH_RADIUS_STATUTE_MILES = 3959
 EARTH_RADIUS_KILOMETERS_MILES = 6371
 
+HALF_PI: float = math.pi / 2.0
+
 
 def get_bearing(
     starting_pos: list,
@@ -91,6 +93,74 @@ def get_bearing(
     # atan2 gives -180..180; wrap the exact value into 0..360. (Any
     # rounding is left to whoever displays it.)
     return (brng + 360.0) % 360.0
+
+
+def get_search_spans(
+    latitude: float,
+    radius_statute_miles: float
+) -> tuple:
+    """
+    How far, in degrees of latitude and of longitude, a point can be
+    from a center at the given latitude and still be within the
+    radius (great-circle, as get_distance measures it).
+
+    A cheap test before get_distance: anything with a larger latitude
+    or (wrapped) longitude difference is certainly out of range.
+
+    Arguments:
+        latitude {float} -- The center's latitude.
+        radius_statute_miles {float} -- The search radius.
+
+    Returns:
+        (float, float|None) -- The latitude span and the longitude span.
+        The longitude span is None when the circle reaches over a pole,
+        since then any longitude can be in range.
+
+    A degree of latitude is about 69.1 statute miles:
+
+    >>> lat_span, lon_span = get_search_spans(0.0, 69.1)
+    >>> round(lat_span, 2), round(lon_span, 2)
+    (1.0, 1.0)
+
+    Degrees of longitude are shorter away from the equator, so the
+    span is wider; a little more than double at 60N, because the
+    edges of the circle bulge toward the pole:
+
+    >>> lat_span, lon_span = get_search_spans(60.0, 69.1)
+    >>> round(lat_span, 2), round(lon_span, 2)
+    (1.0, 2.0)
+
+    Every point inside the radius is inside the spans:
+
+    >>> center = [60.0, -122.0]
+    >>> lat_span, lon_span = get_search_spans(center[0], 10.0)
+    >>> points = [[center[0] + lat_span * a, center[1] + lon_span * b]
+    ...           for a in (-1.01, -0.5, 0.0, 0.5, 1.01)
+    ...           for b in (-1.01, -0.5, 0.0, 0.5, 1.01)]
+    >>> all(abs(p[0] - center[0]) <= lat_span and abs(p[1] - center[1]) <= lon_span
+    ...     for p in points if get_distance(center, p) <= 10.0)
+    True
+
+    Near enough to a pole for the circle to cover it, any longitude
+    can be in range:
+
+    >>> get_search_spans(89.99, 10.0)[1] is None
+    True
+    """
+
+    angular_radius = radius_statute_miles / EARTH_RADIUS_STATUTE_MILES
+    latitude_span = math.degrees(angular_radius)
+
+    if angular_radius >= HALF_PI:
+        return latitude_span, None
+
+    cos_latitude = math.cos(math.radians(latitude))
+    sin_radius = math.sin(angular_radius)
+
+    if sin_radius >= cos_latitude:
+        return latitude_span, None
+
+    return latitude_span, math.degrees(math.asin(sin_radius / cos_latitude))
 
 
 def get_distance(

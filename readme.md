@@ -508,6 +508,8 @@ This version helps prevent HDMI renegotiation and resolution changes.
 console=serial0,115200 console=tty1 root=PARTUUID=6f8d6066-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=US video=HDMI-A-1:1280x720@60D
 ```
 
+On a target R-Pi, you may execute: `sudo apt install kms++-utils` to help install more HDMI debugging tools.
+
 ### Running The HUD At Start Up
 
 There are two choices. Pick only one.

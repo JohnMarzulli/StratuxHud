@@ -202,8 +202,8 @@ class Breadcrumbs:
 
         # This is intended to limit the number of stored breadcrumbs for
         # memory and rendering performance.
-        while len(self.__breadcrumbs__) > self.__max_reports__:
-            self.__breadcrumbs__.pop()
+        while len(self.__breadcrumbs__) >= self.__max_reports__:
+            self.__breadcrumbs__.popleft()
 
         if self.__report__(orientation.position):
             self.speed = self.__get_speed_estimate__()

@@ -635,5 +635,57 @@ class DistanceUnitTests(unittest.TestCase):
         self.assertAlmostEqual(fetch.call_args.args[1], 200 / 0.868976, places=2)
 
 
+class BreadcrumbCullingTests(unittest.TestCase):
+    """
+    The breadcrumb layer skips points outside a lat/lon box before
+    doing any trig. That must never change what is drawn.
+    """
+
+    def spiral_trail(self, origin):
+        # Winds in and out of range in every direction, so the line
+        # breaks and restarts many times.
+        trail = []
+
+        for index in range(200):
+            distance = 0.2 + (index % 25) * 0.4  # 0.2 to 9.8 miles
+            position = offset(origin, (index * 37) % 360, distance)
+            position[1] = ((position[1] + 180.0) % 360.0) - 180.0
+            trail.append([position, 0.5 + index / 400.0])
+
+            # Repeated reports of one position, like when parked.
+            if index % 3 == 0:
+                trail.append([list(position), 0.5 + index / 400.0])
+
+        trail.append([list(origin), 1.0])
+
+        return trail
+
+    def segments_drawn(self, origin, cull: bool):
+        canvas = make_canvas()
+        frame = make_frame(canvas, heading=30.0, position=origin)
+        no_cull = patch.object(
+            breadcrumb_layer.geo_math, "get_search_spans", return_value=(180.0, None)
+        )
+
+        with patch.object(breadcrumb_layer.breadcrumbs.INSTANCE, "get_trail",
+                          return_value=self.spiral_trail(origin)), \
+                patch.object(breadcrumb_layer.drawing.renderer, "segment") as segment:
+            if cull:
+                BreadcrumbLayer(canvas).render(frame)
+            else:
+                with no_cull:
+                    BreadcrumbLayer(canvas).render(frame)
+
+        return segment.call_args_list
+
+    def test_culling_draws_the_same_segments(self):
+        for origin in ([47.0, -122.0], [65.0, 20.0], [0.0, 179.99], [-33.9, 151.2]):
+            with self.subTest(origin=origin):
+                culled = self.segments_drawn(origin, cull=True)
+
+                self.assertGreater(len(culled), 10)
+                self.assertEqual(culled, self.segments_drawn(origin, cull=False))
+
+
 if __name__ == "__main__":
     unittest.main()
